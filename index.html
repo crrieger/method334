@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Method 334 Verification</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1F3A5F">
+<link rel="apple-touch-icon" href="icon-192.png">
+
 <meta name="claude:search" content="A phone-friendly calculator for chlorine QC checks. It has three tabs: expected concentration of a diluted chlorine standard (C1V1=C2V2), percent recovery of a handheld instrument check, and percent recovery of an online analyzer against a handheld grab sample reading. Acceptance limits are editable. Similar to a water treatment lab QC worksheet.">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mut:#5d6672;--br:#d5dae1;--ac:#0a6ebd;--ok:#1a7f37;--bad:#c62828;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -24,15 +28,25 @@ input{width:100%;padding:12px;font-size:1.05rem;border:1px solid var(--br);borde
 .ok{color:var(--ok)}.bad{color:var(--bad)}
 .mut{color:var(--mut);font-size:.82rem;margin-top:6px}
 .eq{margin-top:14px;padding:10px 12px;border-left:3px solid var(--ac);background:var(--bg);border-radius:6px;font-size:.9rem;line-height:1.5}.eq b{display:block;font-size:.95rem}
+.tabs{gap:4px}.tabs button{font-size:.78rem;line-height:1.2}
+.tm{border:1px solid var(--br);border-radius:10px;padding:12px;margin-bottom:12px;background:var(--bg)}
+.tl{font-weight:700}
+.td{font-size:2.8rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:6px 0}
+.td.done{color:var(--bad);animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.25}}
+.tb{margin-top:12px}
+.tb button{flex:1;padding:14px 4px;font-size:1rem;font-weight:600;border-radius:10px;border:1px solid var(--br);background:var(--card);color:var(--tx)}
+.tb .go{background:#1a7f37;border-color:#1a7f37;color:#fff}.tb .st{background:#c62828;border-color:#c62828;color:#fff}
 p.note{font-size:.8rem;color:var(--mut);margin:12px 4px}
 </style>
 </head>
 <body>
 <h1>Method 334 Verification</h1>
 <div class="tabs" id="tabs">
-  <button data-t="dil" class="on">Standard Dilution</button>
+  <button data-t="dil" class="on">Dilution</button>
   <button data-t="hh">Handheld Check</button>
   <button data-t="on">Online vs. Grab</button>
+  <button data-t="rt">RTCR Timers</button>
 </div>
 
 <div class="card" id="dil">
@@ -60,6 +74,8 @@ p.note{font-size:.8rem;color:var(--mut);margin:12px 4px}
   <div class="res" id="or">Enter both values.</div>
   <div class="eq"><b>% Recovery = (Online Analyzer ÷ Handheld Grab Reading) × 100</b>The handheld grab sample reading is the reference.</div>
 </div>
+
+<div class="card" id="rt" hidden></div>
 
 <p class="note">Limits default to 90–110% for the handheld check (placeholder) and 85–115% for online vs grab. Set them to whatever your SOP specifies. Nothing is saved between sessions.</p>
 
@@ -100,10 +116,48 @@ function on(){
 ['d1','d2','d3'].forEach(i=>$(i).addEventListener('input',dil));
 ['h1','h2','hl','hu'].forEach(i=>$(i).addEventListener('input',hh));
 ['o1','o2','ol','ou'].forEach(i=>$(i).addEventListener('input',on));
+const TIMERS=[['Faucet Flush Time',10,0],['Bleach Contact Time',1,0],['Final Flush Time',2,0]];
+let ac=null,wl=null;const ST=[];
+const fmt=ms=>{const s=Math.ceil(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function alarm(){try{const t=ac.currentTime;for(let i=0;i<4;i++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.35,t+i*.45);o.start(t+i*.45);o.stop(t+i*.45+.28)}}catch(e){}
+ try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(e){}}
+async function wake(){try{if(!wl&&navigator.wakeLock){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
+function unwake(){if(!ST.some(t=>t.run)&&wl){try{wl.release()}catch(e){}wl=null}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ST.some(t=>t.run))wake()});
+TIMERS.forEach(([name,m,s],i)=>{
+  const box=document.createElement('div');box.className='tm';
+  box.innerHTML=`<div class="tl">${name}</div><div class="td" id="td${i}"></div>
+  <div class="row"><div><label>Minutes</label><input id="tm${i}" type="number" inputmode="numeric" min="0" max="99" value="${m}"></div>
+  <div><label>Seconds</label><input id="ts${i}" type="number" inputmode="numeric" min="0" max="59" value="${s}"></div></div>
+  <div class="row tb"><button class="go" id="tg${i}">Start</button><button class="st" id="tp${i}">Stop</button><button id="tr${i}">Reset</button></div>`;
+  $('rt').appendChild(box);
+  const st={rem:0,end:0,iv:null,run:false};ST.push(st);
+  const setMs=()=>{const mm=Math.min(99,Math.max(0,parseInt($('tm'+i).value)||0)),ss=Math.min(59,Math.max(0,parseInt($('ts'+i).value)||0));return(mm*60+ss)*1000};
+  const show=()=>{$('td'+i).textContent=fmt(st.rem)};
+  const lock=b=>{$('tm'+i).disabled=b;$('ts'+i).disabled=b};
+  function stop(){clearInterval(st.iv);if(st.run){st.rem=Math.max(0,st.end-Date.now());st.run=false}lock(false);show();unwake()}
+  function reset(){stop();st.rem=setMs();$('td'+i).classList.remove('done');show()}
+  function tick(){st.rem=Math.max(0,st.end-Date.now());show();if(st.rem<=0){stop();st.rem=0;show();$('td'+i).classList.add('done');alarm()}}
+  function start(){
+    if(st.run)return;
+    try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+    if(st.rem<=0||$('td'+i).classList.contains('done')){st.rem=setMs()}
+    if(st.rem<=0)return;
+    $('td'+i).classList.remove('done');
+    st.end=Date.now()+st.rem;st.run=true;lock(true);
+    st.iv=setInterval(tick,200);tick();wake();
+  }
+  $('tg'+i).onclick=start;$('tp'+i).onclick=stop;$('tr'+i).onclick=reset;
+  ['tm','ts'].forEach(k=>$(k+i).addEventListener('input',()=>{if(!st.run)reset()}));
+  reset();
+});
 document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  ['dil','hh','on'].forEach(id=>$(id).hidden=(id!==b.dataset.t));
+  ['dil','hh','on','rt'].forEach(id=>$(id).hidden=(id!==b.dataset.t));
 }));
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}
 </script>
 </body>
 </html>
