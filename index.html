@@ -118,7 +118,7 @@ function on(){
 ['d1','d2','d3'].forEach(i=>$(i).addEventListener('input',dil));
 ['h1','h2','hl','hu'].forEach(i=>$(i).addEventListener('input',hh));
 ['o1','o2','ol','ou'].forEach(i=>$(i).addEventListener('input',on));
-const TIMERS=[['Faucet Flush Time',10,0],['Bleach Contact Time',1,0],['Final Flush Time',2,0]];
+const TIMERS=[['Faucet Flush Time',10,0],['Disinfectant Contact Time',1,0],['Disinfectant Rinse Time',2,0]];
 let ac=null,wl=null;const ST=[];
 const fmt=ms=>{const s=Math.ceil(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 function alarm(){try{const t=ac.currentTime;for(let i=0;i<4;i++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.35,t+i*.45);o.start(t+i*.45);o.stop(t+i*.45+.28)}}catch(e){}
