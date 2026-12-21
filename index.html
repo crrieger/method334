@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>RTCR Timer/Method 334 Verification</title>
+<title>RTCR/Method 334 Verification</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1F3A5F">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -41,17 +41,15 @@ p.note{font-size:.8rem;color:var(--mut);margin:12px 4px}
 </style>
 </head>
 <body>
-<h1>RTCR Timer/Method 334 Verification</h1>
+<h1>RTCR/Method 334 Verification</h1>
 <div class="tabs" id="tabs">
-  <button data-t="rt">RTCR Timers</button>
-  <button data-t="on">Online vs. Grab</button>
-  <button data-t="dil" class="on">Standard Dilution</button>
+  <button data-t="rt" class="on">RTCR Timers</button>
+  <button data-t="dil">Standard Dilution</button>
   <button data-t="hh">Handheld Check</button>
-
-  
+  <button data-t="on">Online vs. Grab</button>
 </div>
 
-<div class="card" id="dil">
+<div class="card" id="dil" hidden>
   <label>Standard concentration, this lot (mg/L)</label><input id="d1" type="number" inputmode="decimal">
   <div class="row"><div><label>Aliquot (µL)</label><input id="d2" type="number" inputmode="decimal" value="200"></div>
   <div><label>Diluted to (mL)</label><input id="d3" type="number" inputmode="decimal" value="25"></div></div>
@@ -77,7 +75,7 @@ p.note{font-size:.8rem;color:var(--mut);margin:12px 4px}
   <div class="eq"><b>% Recovery = (Online Analyzer ÷ Handheld Grab Reading) × 100</b>The handheld grab sample reading is the reference.</div>
 </div>
 
-<div class="card" id="rt" hidden></div>
+<div class="card" id="rt"></div>
 
 <p class="note">Limits default to 90–110% for the handheld check (placeholder) and 85–115% for online vs grab. Set them to whatever your SOP specifies. Nothing is saved between sessions.</p>
 
@@ -123,6 +121,7 @@ let ac=null,wl=null;const ST=[];
 const fmt=ms=>{const s=Math.ceil(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 function alarm(){try{const t=ac.currentTime;for(let i=0;i<4;i++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.35,t+i*.45);o.start(t+i*.45);o.stop(t+i*.45+.28)}}catch(e){}
  try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(e){}}
+function ring(st){clearInterval(st.al);alarm();st.al=setInterval(alarm,2200)}
 async function wake(){try{if(!wl&&navigator.wakeLock){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
 function unwake(){if(!ST.some(t=>t.run)&&wl){try{wl.release()}catch(e){}wl=null}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ST.some(t=>t.run))wake()});
@@ -137,10 +136,11 @@ TIMERS.forEach(([name,m,s],i)=>{
   const setMs=()=>{const mm=Math.min(99,Math.max(0,parseInt($('tm'+i).value)||0)),ss=Math.min(59,Math.max(0,parseInt($('ts'+i).value)||0));return(mm*60+ss)*1000};
   const show=()=>{$('td'+i).textContent=fmt(st.rem)};
   const lock=b=>{$('tm'+i).disabled=b;$('ts'+i).disabled=b};
-  function stop(){clearInterval(st.iv);if(st.run){st.rem=Math.max(0,st.end-Date.now());st.run=false}lock(false);show();unwake()}
+  function stop(){clearInterval(st.iv);clearInterval(st.al);if(st.run){st.rem=Math.max(0,st.end-Date.now());st.run=false}lock(false);show();unwake()}
   function reset(){stop();st.rem=setMs();$('td'+i).classList.remove('done');show()}
-  function tick(){st.rem=Math.max(0,st.end-Date.now());show();if(st.rem<=0){stop();st.rem=0;show();$('td'+i).classList.add('done');alarm()}}
+  function tick(){st.rem=Math.max(0,st.end-Date.now());show();if(st.rem<=0){stop();st.rem=0;show();$('td'+i).classList.add('done');ring(st)}}
   function start(){
+    clearInterval(st.al);
     if(st.run)return;
     try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
     if(st.rem<=0||$('td'+i).classList.contains('done')){st.rem=setMs()}
